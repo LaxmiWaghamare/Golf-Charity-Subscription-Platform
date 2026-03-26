@@ -1,0 +1,118 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Stores user subscription, scores, and charity preferences.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "displayName": { "type": "string" },
+        "photoURL": { "type": "string", "format": "uri" },
+        "subscriptionStatus": { "type": "string", "enum": ["active", "inactive", "lapsed"] },
+        "plan": { "type": "string", "enum": ["monthly", "yearly"] },
+        "renewalDate": { "type": "string", "format": "date-time" },
+        "charityId": { "type": "string" },
+        "charityPercentage": { "type": "integer", "description": "Percentage of subscription fee (min 10)" },
+        "scores": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "score": { "type": "integer" },
+              "date": { "type": "string", "format": "date-time" }
+            }
+          }
+        },
+        "totalWinnings": { "type": "number" },
+        "paymentStatus": { "type": "string", "enum": ["pending_proof", "under_review", "paid"] },
+        "proofUrl": { "type": "string", "format": "uri" },
+        "paymentHistory": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "amount": { "type": "number" },
+              "date": { "type": "string", "format": "date-time" },
+              "plan": { "type": "string", "enum": ["monthly", "yearly"] }
+            }
+          }
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "role": { "type": "string", "enum": ["user", "admin"] }
+      },
+      "required": ["uid", "email", "subscriptionStatus", "role"]
+    },
+    "Charity": {
+      "title": "Charity",
+      "description": "Information about a charity.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "image": { "type": "string", "format": "uri" },
+        "upcomingEvents": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "title": { "type": "string" },
+              "date": { "type": "string", "format": "date-time" }
+            }
+          }
+        }
+      },
+      "required": ["id", "name", "description"]
+    },
+    "Draw": {
+      "title": "Monthly Draw",
+      "description": "Stores draw results and prize pool information.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "month": { "type": "integer" },
+        "year": { "type": "integer" },
+        "winningNumbers": { "type": "array", "items": { "type": "integer" } },
+        "published": { "type": "boolean" },
+        "prizePool": {
+          "type": "object",
+          "properties": {
+            "total": { "type": "number" },
+            "match5": { "type": "number" },
+            "match4": { "type": "number" },
+            "match3": { "type": "number" }
+          }
+        },
+        "winners": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "uid": { "type": "string" },
+              "matchType": { "type": "integer" },
+              "prizeAmount": { "type": "number" },
+              "proofUrl": { "type": "string", "format": "uri" },
+              "status": { "type": "string", "enum": ["pending", "paid", "rejected"] }
+            }
+          }
+        }
+      },
+      "required": ["id", "month", "year", "published"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": "UserProfile",
+      "description": "User profile documents."
+    },
+    "/charities/{charityId}": {
+      "schema": "Charity",
+      "description": "Charity documents."
+    },
+    "/draws/{drawId}": {
+      "schema": "Draw",
+      "description": "Draw documents."
+    }
+  }
+}

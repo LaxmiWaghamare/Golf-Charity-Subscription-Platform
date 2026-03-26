@@ -1,0 +1,146 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users
+    // Document ID: {uid}
+    // Fields:
+    //   - uid: string (required)
+    //   - email: string (required, email format)
+    //   - displayName: string (optional)
+    //   - photoURL: string (optional, uri format)
+    //   - subscriptionStatus: string (required, ['active', 'inactive', 'lapsed'])
+    //   - plan: string (optional, ['monthly', 'yearly'])
+    //   - renewalDate: string (optional, ISO 8601)
+    //   - charityId: string (optional)
+    //   - charityPercentage: number (optional, >= 10)
+    //   - scores: list (optional, max 5 items)
+    //   - totalWinnings: number (optional)
+    //   - role: string (required, ['user', 'admin'])
+    //
+    // Collection: charities
+    // Document ID: {charityId}
+    // Fields:
+    //   - id: string (required)
+    //   - name: string (required)
+    //   - description: string (required)
+    //   - image: string (optional, uri format)
+    //   - upcomingEvents: list (optional)
+    //
+    // Collection: draws
+    // Document ID: {drawId}
+    // Fields:
+    //   - id: string (required)
+    //   - month: number (required)
+    //   - year: number (required)
+    //   - winningNumbers: list (optional)
+    //   - published: bool (required)
+    //   - prizePool: map (optional)
+    //   - winners: list (optional)
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() &&
+        ((exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin') ||
+          request.auth.token.email == "waghamarelaxmi8@gmail.com");
+    }
+
+    function isValidEmail(email) {
+      return email is string && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function isValidUrl(url) {
+      return url is string && (url.matches("^https://.*") || url.matches("^http://.*") || url.matches("^data:image/.*"));
+    }
+
+    function isValidDateString(dateStr) {
+      return dateStr is string && dateStr.matches("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}.*Z?$");
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidUser(data) {
+      let allowedFields = [
+        'uid', 'email', 'displayName', 'photoURL', 'subscriptionStatus', 
+        'plan', 'renewalDate', 'charityId', 'charityPercentage', 'scores', 
+        'totalWinnings', 'paymentStatus', 'proofUrl', 'paymentHistory', 
+        'createdAt', 'role'
+      ];
+      return data.keys().hasAll(['uid', 'email', 'subscriptionStatus', 'role']) &&
+             data.keys().hasOnly(allowedFields) &&
+             (isAdmin() || data.uid == request.auth.uid) &&
+             isValidEmail(data.email) &&
+             data.subscriptionStatus in ['active', 'inactive', 'lapsed'] &&
+             data.role in ['user', 'admin'] &&
+             (!('charityPercentage' in data) || (data.charityPercentage is number && data.charityPercentage >= 10)) &&
+             (!('scores' in data) || (data.scores is list && data.scores.size() <= 5)) &&
+             (!('totalWinnings' in data) || (data.totalWinnings is number)) &&
+             (!('paymentStatus' in data) || (data.paymentStatus in ['pending_proof', 'under_review', 'paid'])) &&
+             (!('proofUrl' in data) || data.proofUrl == null || isValidUrl(data.proofUrl)) &&
+             (!('photoURL' in data) || data.photoURL == null || isValidUrl(data.photoURL)) &&
+             (!('paymentHistory' in data) || (data.paymentHistory is list && data.paymentHistory.size() <= 100)) &&
+             (!('createdAt' in data) || isValidDateString(data.createdAt));
+    }
+
+    function isValidCharity(data) {
+      return data.keys().hasAll(['id', 'name', 'description']) &&
+             data.id is string && data.name is string && data.description is string &&
+             (!('image' in data) || isValidUrl(data.image));
+    }
+
+    function isValidDraw(data) {
+      let allowedFields = ['month', 'year', 'winningNumbers', 'published', 'prizePool', 'winners'];
+      return data.keys().hasAll(['month', 'year', 'published']) &&
+             data.keys().hasOnly(allowedFields) &&
+             data.month is number && data.year is number && data.published is bool &&
+             (!('winningNumbers' in data) || data.winningNumbers is list) &&
+             (!('prizePool' in data) || data.prizePool is map) &&
+             (!('winners' in data) || data.winners is list);
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    match /users/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+      allow create: if isAuthenticated() && isValidUser(request.resource.data) && (request.resource.data.role == 'user' || isAdmin());
+      allow update: if isAuthenticated() && isValidUser(request.resource.data) && (isOwner(userId) || isAdmin()) &&
+                    (request.resource.data.role == resource.data.role || isAdmin());
+    }
+
+    match /charities/{charityId} {
+      allow read: if true; // Publicly readable as per PRD
+      allow write: if isAdmin() && isValidCharity(request.resource.data);
+    }
+
+    match /draws/{drawId} {
+      allow read: if isAuthenticated();
+      allow write: if isAdmin() && isValidDraw(request.resource.data);
+    }
+
+    match /{path=**} {
+      allow read, write: if false;
+    }
+  }
+}
